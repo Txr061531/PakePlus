@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5fe0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="网络运行与维护考试">
+<meta name="format-detection" content="telephone=no">
+<title>网络运行与维护 · 在线考试系统</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-view="login">
+
+<!-- ==================== 登录 ==================== -->
+<div class="view active" id="viewLogin">
+  <div class="login-wrap">
+    <div class="brand-bar">
+      <div class="brand">
+        <div class="brand-mark">网</div>
+        <div class="brand-text">
+          <b>网络运行与维护 · 在线考试</b>
+          <span>安徽冶金科技职业学院 · 信息安全技术应用</span>
+        </div>
+      </div>
+      <span id="serverDot">离线模式 · 答卷保存在本机</span>
+    </div>
+
+    <section class="login-hero">
+      <div class="eyebrow">2026—2027 学年第一学期期末考试</div>
+      <h1>《网络运行与维护》A 卷</h1>
+      <p>满分 100 分 · 考试时长 120 分钟 · 闭卷 · 交卷后自动评分</p>
+      <div class="hero-tags">
+        <span>52 道题</span>
+        <span>自动评分</span>
+        <span>支持人工复核</span>
+        <span>实操截图题</span>
+        <span>全程监考记录</span>
+      </div>
+    </section>
+
+    <div class="login-grid">
+      <div class="card">
+        <h3>考生登录</h3>
+        <p class="sub">请填写真实姓名与学号，信息将写入成绩单与监考记录。</p>
+        <div class="resume-box" id="resumeBox"></div>
+        <form id="loginForm" autocomplete="off">
+          <div class="form-row">
+            <label>姓名 <i>*</i></label>
+            <input class="field" id="inpName" placeholder="请输入真实姓名" maxlength="20">
+          </div>
+          <div class="form-row">
+            <label>学号 <i>*</i></label>
+            <input class="field" id="inpSid" placeholder="4—20 位数字或字母" maxlength="20" inputmode="text">
+          </div>
+          <div class="form-row">
+            <label>班级</label>
+            <input class="field" id="inpClass" placeholder="如：24信息安全技术应用[3]1班" maxlength="40">
+          </div>
+          <div class="form-note">
+            开考即开始计时，中途退出不会暂停。考试期间切换页面、退出全屏、复制粘贴、截屏等行为都会被记录并计入风险分；摄像头开启后按设定间隔抓拍留证。请提前关闭聊天软件与远程工具。
+          </div>
+          <button class="btn primary" type="submit" style="width:100%">开始考试</button>
+        </form>
+        <div style="text-align:center;margin-top:6px">
+          <button class="teacher-entry" id="btnTeacherEntry">教师入口 · 评分与监考</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>考试信息</h3>
+        <p class="sub">请核对科目与班级，如不符请举手示意监考教师。</p>
+        <div id="metaCard"></div>
+        <div class="form-note" style="margin-top:16px">
+          题型：填空 10×1 分、单选 20×1 分、判断 10×1 分、综合应用 12×5 分。第四题为 VMware 实操截图题，点击缩略图可放大查看。
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 考试 ==================== -->
+<div class="view" id="viewExam">
+  <div class="exam-bar">
+    <div class="exam-bar-inner">
+      <div class="timer-box">
+        <small>剩余</small>
+        <b id="timerText">120:00</b>
+      </div>
+      <div class="bar-mid">
+        <div class="progress-line"><i id="progressFill"></i></div>
+        <p><span id="progressText">已答 0 / 52</span><span id="riskBadge" class="risk-badge">风险 0 · 正常</span></p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span id="cameraPill">摄像头待开启</span>
+        <button class="btn ghost small" id="btnSheet">答题卡</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="q-wrap"><div id="qArea"></div></div>
+
+  <div class="exam-nav">
+    <div class="exam-nav-inner">
+      <button class="btn ghost" id="btnPrev">← 上一题</button>
+      <button class="btn primary" id="btnSubmit">交卷</button>
+      <button class="btn ghost" id="btnNext">下一题 →</button>
+    </div>
+  </div>
+
+  <div class="sheet-mask" id="sheetMask">
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <h3>答题卡</h3>
+        <button id="btnSheetClose">✕</button>
+      </div>
+      <div class="sheet-body" id="sheetGrid"></div>
+      <div class="sheet-foot">
+        <button class="btn ghost" id="btnSheetBack">继续答题</button>
+        <button class="btn primary" id="sheetSubmit">交卷</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="warn-mask" id="warnMask">
+    <b id="warnText">检测到异常行为</b>
+    <span id="warnDetail">已记录</span>
+  </div>
+</div>
+
+<!-- ==================== 成绩 ==================== -->
+<div class="view" id="viewResult">
+  <div id="resultBody"></div>
+</div>
+
+<!-- ==================== 教师端 ==================== -->
+<div class="view" id="viewTeacher">
+  <div id="teacherBody"></div>
+</div>
+
+<!-- ==================== 公共层 ==================== -->
+<div id="modal"></div>
+<div id="toast"></div>
+<div id="lightbox"></div>
+
+<script src="js/data.js"></script>
+<script src="js/grading.js"></script>
+<script src="js/store.js"></script>
+<script src="js/exam.js"></script>
+<script src="js/teacher.js"></script>
+<script>
+  // 答题卡“继续答题”按钮（放在这里避免与渲染逻辑耦合）
+  document.getElementById("btnSheetBack").onclick = function () {
+    document.getElementById("sheetMask").classList.remove("show");
+  };
+  // 离线缓存
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () { });
+    });
+  }
+</script>
+</body>
+</html>
