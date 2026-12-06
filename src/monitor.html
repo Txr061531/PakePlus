@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>实时监考大屏 · 网络运行与维护</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  body { padding: 20px 16px 40px; }
+  .wrap { max-width: 1320px; margin: 0 auto; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
+  .top h1 { font-size: 22px; }
+  .top p { font-size: 13px; color: var(--muted); }
+  .live-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); margin-right: 6px; animation: blink 1.4s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  .login-box { max-width: 420px; margin: 8vh auto; background: #fff; border-radius: 18px; padding: 26px; box-shadow: var(--shadow); }
+  .login-box h2 { font-size: 20px; margin-bottom: 6px; }
+  .login-box p { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+  .login-box .field { margin-bottom: 12px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 12px; }
+  .stu { background: #fff; border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); border-left: 4px solid var(--ok); }
+  .stu.off { border-left-color: #b9c4d6; opacity: .78; }
+  .stu.mid { border-left-color: var(--warn); }
+  .stu.high { border-left-color: var(--bad); }
+  .stu.offline-stu { border-left-color: #c2ccdc; }
+  .stu.sub { border-left-color: var(--brand); }
+  .stu-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .stu-head b { font-size: 16px; }
+  .stu-head span { font-size: 12px; color: var(--muted); }
+  .stu-meta { font-size: 12.5px; color: var(--ink-2); margin-top: 6px; display: flex; flex-wrap: wrap; gap: 10px; }
+  .stu-last { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 18px; }
+  .bar { height: 5px; background: #eef2f9; border-radius: 99px; margin-top: 10px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg,#2a7cf5,#45c7ff); }
+  .empty-live { background: #fff; border-radius: 16px; padding: 60px 20px; text-align: center; color: var(--muted); }
+  .legend { font-size: 12px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+
+<div class="wrap" id="app">
+  <div class="login-box" id="loginBox">
+    <h2>实时监考大屏</h2>
+    <p>请输入监考密码（服务端 EXAM_PASSWORD，默认 exam2026）。</p>
+    <input class="field" id="pwd" type="password" placeholder="监考密码" autocomplete="current-password">
+    <button class="btn primary" id="btnLogin" style="width:100%">进入监考大屏</button>
+    <p style="margin-top:14px"><a href="index.html">← 返回考试首页</a></p>
+  </div>
+
+  <div id="dash" style="display:none">
+    <div class="top">
+      <div>
+        <h1><span class="live-dot"></span>实时监考 · <span id="paperName">网络运行与维护</span></h1>
+        <p>每 3 秒自动刷新 · 数据来自学生端心跳与交卷记录</p>
+      </div>
+      <div class="t-tools">
+        <input class="field search" id="kw" placeholder="搜索姓名 / 学号" style="width:200px">
+        <button class="btn ghost small" id="btnRefresh">立即刷新</button>
+        <a class="btn ghost small" href="index.html">教师工作台</a>
+      </div>
+    </div>
+
+    <div class="stat-row" id="stats"></div>
+    <div class="legend" style="margin-bottom:12px">
+      <span>边框：<b style="color:var(--ok)">正常</b> / <b style="color:var(--warn)">需关注</b> / <b style="color:var(--bad)">高风险</b> / <b style="color:var(--brand)">已交卷</b> / 灰色为离线</span>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="empty-live" id="empty" style="display:none">暂无考生在线。学生开始考试后会自动出现在这里。</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var token = sessionStorage.getItem("nrm.monitor.token") || "";
+  var timer = null, data = [];
+
+  function $(s) { return document.querySelector(s); }
+
+  function post(path, body) {
+    return fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); });
+  }
+
+  function login() {
+    var pwd = $("#pwd").value.trim();
+    if (!pwd) return;
+    post("api/login", { password: pwd }).then(function (res) {
+      if (res && res.ok) {
+        token = res.token;
+        sessionStorage.setItem("nrm.monitor.token", token);
+        start();
+      } else {
+        alert("密码错误");
+      }
+    }).catch(function () { alert("无法连接服务器，请确认 node server.js 已启动"); });
+  }
+
+  function start() {
+    $("#loginBox").style.display = "none";
+    $("#dash").style.display = "block";
+    refresh();
+    clearInterval(timer);
+    timer = setInterval(refresh, 3000);
+  }
+
+  function refresh() {
+    fetch("api/live?token=" + encodeURIComponent(token), { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res.ok) { sessionStorage.removeItem("nrm.monitor.token"); location.reload(); return; }
+        data = res.list || [];
+        render();
+      })
+      .catch(function () { });
+  }
+
+  function render() {
+    var kw = ($("#kw").value || "").trim();
+    var list = data.filter(function (s) {
+      return !kw || (s.name + s.sid).indexOf(kw) > -1;
+    });
+
+    var online = data.filter(function (s) { return s.online; }).length;
+    var submitted = data.filter(function (s) { return s.status === "submitted"; }).length;
+    var high = data.filter(function (s) { return (s.risk || 0) >= 15; }).length;
+
+    $("#stats").innerHTML =
+      '<div class="stat"><span>在线考试</span><b>' + online + '<i>人</i></b></div>' +
+      '<div class="stat"><span>已交卷</span><b>' + submitted + '<i>份</i></b></div>' +
+      '<div class="stat"><span>高风险</span><b style="color:var(--bad)">' + high + '<i>人</i></b></div>' +
+      '<div class="stat"><span>最后刷新</span><b style="font-size:15px">' + new Date().toLocaleTimeString() + '</b></div>';
+
+    $("#empty").style.display = list.length ? "none" : "block";
+
+    $("#grid").innerHTML = list.map(function (s) {
+      var risk = s.risk || 0;
+      var cls = s.status === "submitted" ? "sub" : !s.online ? "off" : risk >= 15 ? "high" : risk >= 5 ? "mid" : "";
+      var left = s.leftSec != null ? fmt(s.leftSec) : "—";
+      var sub = s.status === "submitted";
+      var answered = sub
+        ? ("得分 " + (s.total != null ? s.total : "—"))
+        : ("已答 " + (s.answered != null ? s.answered : 0) + " / " + (s.total || 52));
+      var pct = s.total ? Math.min(100, Math.round((s.answered || 0) / s.total * 100)) : 0;
+      return '<div class="stu ' + cls + '">' +
+        '<div class="stu-head"><b>' + esc(s.name || "未命名") + '</b><span>' + esc(s.sid || "") + '</span></div>' +
+        '<div class="stu-meta">' +
+        '<span>' + answered + '</span>' +
+        '<span>风险 ' + risk + '</span>' +
+        (sub ? '' : '<span>剩余 ' + left + '</span>') +
+        '</div>' +
+        '<div class="bar"><i style="width:' + (s.status === "submitted" ? 100 : pct) + '%"></i></div>' +
+        '<div class="stu-last">' + (sub ? "已交卷 · " + new Date(s.submittedAt || Date.now()).toLocaleTimeString() : "最近行为：" + esc(s.lastEvent || "答题中")) + '</div>' +
+        '</div>';
+    }).join("");
+  }
+
+  function fmt(sec) {
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function esc(t) {
+    return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  $("#btnLogin").onclick = login;
+  $("#pwd").addEventListener("keydown", function (e) { if (e.key === "Enter") login(); });
+  $("#btnRefresh").onclick = refresh;
+  $("#kw").oninput = render;
+
+  if (token) start();
+})();
+</script>
+</body>
+</html>
